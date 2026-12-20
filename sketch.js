@@ -1,13 +1,47 @@
 let particles = [];
 let hasInteracted = false;
 let instructionAlpha = 200;
-let lastTouchAt = 0;
+let screenOpenedAt = 0;
+
+// 背景のパステル色。10秒ごとに次へ進み、最後は桜のピンクへ戻る
+const SEASON_BG = [
+  [255, 228, 236], // 淡いピンク（桜）
+  [226, 240, 214], // 淡い若草色（クリスマスローズ）
+  [255, 230, 206], // 淡いオレンジ（チューリップ）
+];
+const SEASON_MS = 10000;
+const TRANSITION_MS = 3000;
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
   noStroke();
   textAlign(CENTER, CENTER);
-  lastTouchAt = millis();
+  screenOpenedAt = millis();
+}
+
+function getSeasonState() {
+  let cycle = SEASON_MS * SEASON_BG.length;
+  let t = millis() % cycle;
+  let from = floor(t / SEASON_MS);
+  let phaseT = t % SEASON_MS;
+  let hold = SEASON_MS - TRANSITION_MS;
+
+  if (phaseT < hold) {
+    return { from: from, to: from, amt: 0 };
+  }
+
+  return {
+    from: from,
+    to: (from + 1) % SEASON_BG.length,
+    amt: (phaseT - hold) / TRANSITION_MS,
+  };
+}
+
+function currentBgColor() {
+  let season = getSeasonState();
+  let from = color(SEASON_BG[season.from][0], SEASON_BG[season.from][1], SEASON_BG[season.from][2]);
+  let to = color(SEASON_BG[season.to][0], SEASON_BG[season.to][1], SEASON_BG[season.to][2]);
+  return lerpColor(from, to, season.amt);
 }
 
 function windowResized() {
@@ -16,7 +50,8 @@ function windowResized() {
 
 function draw() {
   // 背景の透明度を少し下げて「残像（香りの余韻）」を長めに設定
-  background(255, 245, 250, 20);
+  let bg = currentBgColor();
+  background(red(bg), green(bg), blue(bg), 20);
 
   // 中央の光る円を、ゆっくり脈打たせる
   drawPulseCircle();
@@ -24,7 +59,6 @@ function draw() {
   // タップ中、画面のどこでも香りが広がる
   if (mouseIsPressed || touches.length > 0) {
     hasInteracted = true;
-    lastTouchAt = millis();
     for (let n = 0; n < 2; n++) {
       // 少しだけ位置をずらして、花が広がるように
       let ox = random(-12, 12);
@@ -47,8 +81,8 @@ function draw() {
     drawInstruction();
   }
 
-  // 6秒触れなければ、薄く案内を出す
-  if (millis() - lastTouchAt >= 6000) {
+  // 画面が開いてから8秒後に、薄く案内を出す
+  if (millis() - screenOpenedAt >= 8000) {
     drawAnywhereHint();
   }
 }
@@ -63,7 +97,7 @@ function drawInstruction() {
   let isPhone = min(windowWidth, windowHeight) < 600;
 
   if (isPhone) {
-    // スマホ：画面に収まる大きさを求め、その半分で描く
+    // スマホ：画面に収まる大きさを求め、今の0.7倍で描く
     const message = "Gently tap to release the fragrance...";
     let boxW = width * 0.92;
     let boxH = height * 0.8;
@@ -78,8 +112,8 @@ function drawInstruction() {
       size -= 1;
     }
 
-    // 今のスマホ表示の半分の大きさにする
-    size *= 0.5;
+    // 今のスマホ表示の0.7倍の大きさにする
+    size *= 0.5 * 0.7;
     textSize(size);
     textLeading(size * 1.15);
     text(message, (width - boxW) / 2, (height - boxH) / 2, boxW, boxH);
@@ -123,17 +157,19 @@ function drawPulseCircle() {
   noStroke();
   let pulse = 1 + 0.1 * sin(frameCount * 0.025);
   let base = min(width, height) * 0.16;
+  let bg = currentBgColor();
+  let glow = lerpColor(bg, color(255), 0.25);
 
   // 外側の光
   for (let i = 5; i >= 1; i--) {
-    fill(255, 186, 214, 10 + i * 6);
+    fill(red(glow), green(glow), blue(glow), 10 + i * 6);
     ellipse(width / 2, height / 2, base * pulse * (1 + i * 0.22));
   }
 
   // 中央の円
-  fill(255, 214, 230, 120);
+  fill(red(glow), green(glow), blue(glow), 120);
   ellipse(width / 2, height / 2, base * pulse);
-  fill(255, 245, 250, 150);
+  fill(255, 250, 248, 150);
   ellipse(width / 2, height / 2, base * pulse * 0.55);
   pop();
 }
@@ -160,16 +196,34 @@ class FlowerParticle {
     this.vy = random(-1.2, 1.2);
 
     this.alpha = 255;
-    // ピンク、ラベンダー、淡いイエローに加えて、少し濃いピンクも混ぜて華やかに
-    this.color = random() < 0.2
-      ? color(255, random(150, 180), random(190, 220))
-      : color(random(230, 255), random(180, 220), random(210, 250));
     this.size = random(10, 30);
-
-    // 形状のランダム (0:丸, 1:桜, 2:ユリ風)
-    this.type = floor(random(3));
+    this.tint = random();
     // 回転速度もランダムにして優雅に
     this.rotationSpeed = random(-0.02, 0.02);
+  }
+
+  seasonColor(seasonIndex) {
+    if (seasonIndex === 0) {
+      // 桜：淡いピンク
+      return this.tint < 0.25
+        ? color(255, 176, 198)
+        : color(255, 206 + this.tint * 20, 220);
+    }
+    if (seasonIndex === 1) {
+      // 白い薔薇
+      return this.tint < 0.4
+        ? color(255, 255, 252)
+        : color(244, 244, 238);
+    }
+    // チューリップ：オレンジ〜あんず
+    return this.tint < 0.4
+      ? color(255, 176, 112)
+      : color(255, 206, 150);
+  }
+
+  currentFlowerColor() {
+    let season = getSeasonState();
+    return lerpColor(this.seasonColor(season.from), this.seasonColor(season.to), season.amt);
   }
 
   update() {
@@ -184,30 +238,56 @@ class FlowerParticle {
   }
 
   show() {
-    fill(red(this.color), green(this.color), blue(this.color), this.alpha);
+    let flower = this.currentFlowerColor();
+    let season = getSeasonState();
     push();
     translate(this.x, this.y);
     rotate(frameCount * this.rotationSpeed);
 
-    if (this.type === 0) {
-      // 1. 香りの粒子（丸）
-      ellipse(0, 0, this.size);
-    } else if (this.type === 1) {
-      // 2. 桜風
+    if (season.amt === 0 || season.from === season.to) {
+      fill(red(flower), green(flower), blue(flower), this.alpha);
+      this.drawShape(season.from);
+    } else {
+      // 切り替わり中は、前後の花の形と色を重ねて溶かす
+      let fromColor = this.seasonColor(season.from);
+      let toColor = this.seasonColor(season.to);
+      fill(red(fromColor), green(fromColor), blue(fromColor), this.alpha * (1 - season.amt));
+      this.drawShape(season.from);
+      fill(red(toColor), green(toColor), blue(toColor), this.alpha * season.amt);
+      this.drawShape(season.to);
+    }
+    pop();
+  }
+
+  drawShape(seasonIndex) {
+    if (seasonIndex === 0) {
+      // 桜：5枚の花びら
       for (let a = 0; a < TWO_PI; a += TWO_PI / 5) {
         let hx = cos(a) * this.size / 2.5;
         let hy = sin(a) * this.size / 2.5;
         ellipse(hx, hy, this.size / 1.5, this.size / 1.2);
       }
-    } else {
-      // 3. ユリ/星型風
-      for (let a = 0; a < TWO_PI; a += TWO_PI / 4) {
-        let hx = cos(a) * this.size / 1.8;
-        let hy = sin(a) * this.size / 1.8;
-        ellipse(hx / 2, hy / 2, this.size / 2, this.size);
+    } else if (seasonIndex === 1) {
+      // 白い薔薇：重なった花びら
+      for (let i = 0; i < 6; i++) {
+        push();
+        rotate(i * TWO_PI / 6);
+        ellipse(0, -this.size * 0.28, this.size * 0.58, this.size * 0.74);
+        pop();
       }
+      for (let i = 0; i < 5; i++) {
+        push();
+        rotate(i * TWO_PI / 5 + 0.35);
+        ellipse(0, -this.size * 0.14, this.size * 0.4, this.size * 0.5);
+        pop();
+      }
+      ellipse(0, 0, this.size * 0.2);
+    } else {
+      // チューリップ：カップ型
+      ellipse(-this.size * 0.22, 0, this.size * 0.72, this.size * 1.15);
+      ellipse(this.size * 0.22, 0, this.size * 0.72, this.size * 1.15);
+      ellipse(0, this.size * 0.08, this.size * 0.58, this.size);
     }
-    pop();
   }
 
   finished() {
