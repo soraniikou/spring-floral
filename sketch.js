@@ -200,6 +200,8 @@ class FlowerParticle {
     this.tint = random();
     // 回転速度もランダムにして優雅に
     this.rotationSpeed = random(-0.02, 0.02);
+    this.hasStem = false;
+    this.stemAssigned = false;
   }
 
   seasonColor(seasonIndex) {
@@ -215,10 +217,10 @@ class FlowerParticle {
         ? color(255, 255, 252)
         : color(244, 244, 238);
     }
-    // チューリップ：オレンジ〜あんず
+    // チューリップ：淡いオレンジ
     return this.tint < 0.4
-      ? color(255, 176, 112)
-      : color(255, 206, 150);
+      ? color(255, 196, 140)
+      : color(255, 214, 170);
   }
 
   currentFlowerColor() {
@@ -302,41 +304,63 @@ class FlowerParticle {
     }
   }
 
+  assignTulipStem() {
+    if (this.stemAssigned) {
+      return;
+    }
+    this.stemAssigned = true;
+    let stemmed = 0;
+    for (let particle of particles) {
+      if (particle.hasStem) {
+        stemmed += 1;
+      }
+    }
+    this.hasStem = stemmed < 3;
+  }
+
   drawTulip(alpha) {
+    this.assignTulipStem();
+
     let s = this.size;
     let stem = color(176, 204, 118);
     let leaf = color(164, 196, 108);
-    let petal = color(255, 156, 64);
-    let petalSoft = color(255, 176, 88);
-    let heart = color(255, 206, 96);
+    let petal = color(255, 188, 122);
+    let petalSoft = color(255, 208, 160);
+    let heart = color(255, 222, 156);
 
     // にじみ用の薄い下地
-    fill(red(petalSoft), green(petalSoft), blue(petalSoft), alpha * 0.28);
-    ellipse(0, -s * 0.02, s * 0.92, s * 1.18);
+    fill(red(petalSoft), green(petalSoft), blue(petalSoft), alpha * 0.18);
+    ellipse(0, -s * 0.02, s * 1.12, s * 1.38);
+    fill(red(petalSoft), green(petalSoft), blue(petalSoft), alpha * 0.22);
+    ellipse(0, -s * 0.02, s * 0.96, s * 1.2);
 
-    // 茎と葉
-    fill(red(stem), green(stem), blue(stem), alpha * 0.82);
-    ellipse(0, s * 0.78, s * 0.08, s * 0.92);
-    push();
-    translate(0, s * 0.82);
-    rotate(-0.72);
-    fill(red(leaf), green(leaf), blue(leaf), alpha * 0.78);
-    ellipse(s * 0.24, 0, s * 0.58, s * 0.16);
-    pop();
+    // 茎と葉は3本だけ
+    if (this.hasStem) {
+      fill(red(stem), green(stem), blue(stem), alpha * 0.82);
+      ellipse(0, s * 0.78, s * 0.08, s * 0.92);
+      push();
+      translate(0, s * 0.82);
+      rotate(-0.72);
+      fill(red(leaf), green(leaf), blue(leaf), alpha * 0.78);
+      ellipse(s * 0.24, 0, s * 0.58, s * 0.16);
+      pop();
+    }
 
     // 奥の左右花びら
-    this.drawTulipPetal(-s * 0.16, -s * 0.16, -0.38, s * 0.42, s * 0.7, petal, alpha * 0.88);
-    this.drawTulipPetal(s * 0.16, -s * 0.16, 0.38, s * 0.42, s * 0.7, petal, alpha * 0.88);
+    this.drawTulipPetal(-s * 0.16, -s * 0.16, -0.38, s * 0.42, s * 0.7, petal, alpha * 0.72);
+    this.drawTulipPetal(s * 0.16, -s * 0.16, 0.38, s * 0.42, s * 0.7, petal, alpha * 0.72);
 
     // 卵形のカップ
-    fill(red(petalSoft), green(petalSoft), blue(petalSoft), alpha * 0.9);
+    fill(red(petalSoft), green(petalSoft), blue(petalSoft), alpha * 0.42);
+    ellipse(0, s * 0.04, s * 0.82, s * 1.16);
+    fill(red(petalSoft), green(petalSoft), blue(petalSoft), alpha * 0.62);
     ellipse(0, s * 0.04, s * 0.7, s * 1.02);
 
     // 手前の花びら。左右の花びらに少し重ねる
-    this.drawTulipPetal(0, -s * 0.1, 0, s * 0.46, s * 0.78, petal, alpha * 0.94);
+    this.drawTulipPetal(0, -s * 0.1, 0, s * 0.46, s * 0.78, petal, alpha * 0.76);
 
     // 中心に向かって少し黄色寄り
-    fill(red(heart), green(heart), blue(heart), alpha * 0.55);
+    fill(red(heart), green(heart), blue(heart), alpha * 0.38);
     ellipse(0, s * 0.02, s * 0.28, s * 0.4);
   }
 
@@ -344,13 +368,23 @@ class FlowerParticle {
     push();
     translate(x, y);
     rotate(angle);
+
+    // 外側を薄く広げてぼかす
+    fill(red(petalColor), green(petalColor), blue(petalColor), alpha * 0.22);
+    this.drawTulipPetalShape(w * 1.28, h * 1.28);
+    fill(red(petalColor), green(petalColor), blue(petalColor), alpha * 0.34);
+    this.drawTulipPetalShape(w * 1.12, h * 1.12);
     fill(red(petalColor), green(petalColor), blue(petalColor), alpha);
+    this.drawTulipPetalShape(w, h);
+    pop();
+  }
+
+  drawTulipPetalShape(w, h) {
     beginShape();
     vertex(0, -h * 0.52);
     bezierVertex(w * 0.52, -h * 0.34, w * 0.5, h * 0.28, 0, h * 0.5);
     bezierVertex(-w * 0.5, h * 0.28, -w * 0.52, -h * 0.34, 0, -h * 0.52);
     endShape(CLOSE);
-    pop();
   }
 
   finished() {
