@@ -52,10 +52,24 @@ function drawInstruction() {
   let isPhone = min(windowWidth, windowHeight) < 600;
 
   if (isPhone) {
-    // スマホ：3倍の大きさ。長い文なので画面幅に合わせて自動で折り返す
-    textSize(48);
-    let boxW = width * 0.85;
-    text("Gently tap to release the fragrance...", (width - boxW) / 2, 0, boxW, height);
+    // スマホ：今の2.5倍（120）を目標に、画面内に収まる大きさにする
+    const message = "Gently tap to release the fragrance...";
+    let boxW = width * 0.92;
+    let boxH = height * 0.8;
+    let size = 120;
+
+    while (size > 16) {
+      textSize(size);
+      textLeading(size * 1.15);
+      if (instructionFits(message, boxW, boxH)) {
+        break;
+      }
+      size -= 1;
+    }
+
+    textSize(size);
+    textLeading(size * 1.15);
+    text(message, (width - boxW) / 2, (height - boxH) / 2, boxW, boxH);
   } else {
     // パソコン：今まで通り
     textSize(16);
@@ -65,6 +79,30 @@ function drawInstruction() {
   // 呼吸のようなゆったりした点滅
   instructionAlpha = 150 + 100 * sin(frameCount * 0.03);
   pop();
+}
+
+function instructionFits(message, boxW, boxH) {
+  let words = message.split(" ");
+  let spaceW = textWidth(" ");
+  let lineW = 0;
+  let lines = 1;
+
+  for (let word of words) {
+    let wordW = textWidth(word);
+    if (wordW > boxW) {
+      return false;
+    }
+    if (lineW === 0) {
+      lineW = wordW;
+    } else if (lineW + spaceW + wordW <= boxW) {
+      lineW += spaceW + wordW;
+    } else {
+      lines += 1;
+      lineW = wordW;
+    }
+  }
+
+  return lines * (textAscent() + textDescent()) <= boxH;
 }
 
 class FlowerParticle {
