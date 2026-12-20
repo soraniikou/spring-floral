@@ -242,21 +242,38 @@ class FlowerParticle {
     let season = getSeasonState();
     push();
     translate(this.x, this.y);
-    rotate(frameCount * this.rotationSpeed);
 
     if (season.amt === 0 || season.from === season.to) {
-      fill(red(flower), green(flower), blue(flower), this.alpha);
-      this.drawShape(season.from);
+      this.drawSeasonFlower(season.from, flower, this.alpha);
     } else {
       // 切り替わり中は、前後の花の形と色を重ねて溶かす
-      let fromColor = this.seasonColor(season.from);
-      let toColor = this.seasonColor(season.to);
-      fill(red(fromColor), green(fromColor), blue(fromColor), this.alpha * (1 - season.amt));
-      this.drawShape(season.from);
-      fill(red(toColor), green(toColor), blue(toColor), this.alpha * season.amt);
-      this.drawShape(season.to);
+      this.drawSeasonFlower(season.from, this.seasonColor(season.from), this.alpha * (1 - season.amt));
+      this.drawSeasonFlower(season.to, this.seasonColor(season.to), this.alpha * season.amt);
     }
     pop();
+  }
+
+  drawSeasonFlower(seasonIndex, flowerColor, alpha) {
+    push();
+    if (seasonIndex === 2) {
+      // チューリップは茎の向きに流れる
+      this.orientTulip();
+      this.drawTulip(alpha);
+    } else {
+      rotate(frameCount * this.rotationSpeed);
+      fill(red(flowerColor), green(flowerColor), blue(flowerColor), alpha);
+      this.drawShape(seasonIndex);
+    }
+    pop();
+  }
+
+  orientTulip() {
+    let heading = atan2(this.vy, this.vx);
+    if (this.vx === 0 && this.vy === 0) {
+      heading = -HALF_PI;
+    }
+    // 花の頭が進む向き、茎がその反対（尾の方向）になる
+    rotate(heading + HALF_PI);
   }
 
   drawShape(seasonIndex) {
@@ -282,12 +299,58 @@ class FlowerParticle {
         pop();
       }
       ellipse(0, 0, this.size * 0.2);
-    } else {
-      // チューリップ：カップ型
-      ellipse(-this.size * 0.22, 0, this.size * 0.72, this.size * 1.15);
-      ellipse(this.size * 0.22, 0, this.size * 0.72, this.size * 1.15);
-      ellipse(0, this.size * 0.08, this.size * 0.58, this.size);
     }
+  }
+
+  drawTulip(alpha) {
+    let s = this.size;
+    let stem = color(176, 204, 118);
+    let leaf = color(164, 196, 108);
+    let petal = color(255, 156, 64);
+    let petalSoft = color(255, 176, 88);
+    let heart = color(255, 206, 96);
+
+    // にじみ用の薄い下地
+    fill(red(petalSoft), green(petalSoft), blue(petalSoft), alpha * 0.28);
+    ellipse(0, -s * 0.02, s * 0.92, s * 1.18);
+
+    // 茎と葉
+    fill(red(stem), green(stem), blue(stem), alpha * 0.82);
+    ellipse(0, s * 0.78, s * 0.08, s * 0.92);
+    push();
+    translate(0, s * 0.82);
+    rotate(-0.72);
+    fill(red(leaf), green(leaf), blue(leaf), alpha * 0.78);
+    ellipse(s * 0.24, 0, s * 0.58, s * 0.16);
+    pop();
+
+    // 奥の左右花びら
+    this.drawTulipPetal(-s * 0.16, -s * 0.16, -0.38, s * 0.42, s * 0.7, petal, alpha * 0.88);
+    this.drawTulipPetal(s * 0.16, -s * 0.16, 0.38, s * 0.42, s * 0.7, petal, alpha * 0.88);
+
+    // 卵形のカップ
+    fill(red(petalSoft), green(petalSoft), blue(petalSoft), alpha * 0.9);
+    ellipse(0, s * 0.04, s * 0.7, s * 1.02);
+
+    // 手前の花びら。左右の花びらに少し重ねる
+    this.drawTulipPetal(0, -s * 0.1, 0, s * 0.46, s * 0.78, petal, alpha * 0.94);
+
+    // 中心に向かって少し黄色寄り
+    fill(red(heart), green(heart), blue(heart), alpha * 0.55);
+    ellipse(0, s * 0.02, s * 0.28, s * 0.4);
+  }
+
+  drawTulipPetal(x, y, angle, w, h, petalColor, alpha) {
+    push();
+    translate(x, y);
+    rotate(angle);
+    fill(red(petalColor), green(petalColor), blue(petalColor), alpha);
+    beginShape();
+    vertex(0, -h * 0.52);
+    bezierVertex(w * 0.52, -h * 0.34, w * 0.5, h * 0.28, 0, h * 0.5);
+    bezierVertex(-w * 0.5, h * 0.28, -w * 0.52, -h * 0.34, 0, -h * 0.52);
+    endShape(CLOSE);
+    pop();
   }
 
   finished() {
