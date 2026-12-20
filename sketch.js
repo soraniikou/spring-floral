@@ -1,11 +1,13 @@
 let particles = [];
 let hasInteracted = false;
 let instructionAlpha = 200;
+let lastTouchAt = 0;
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
   noStroke();
   textAlign(CENTER, CENTER);
+  lastTouchAt = millis();
 }
 
 function windowResized() {
@@ -16,14 +18,13 @@ function draw() {
   // 背景の透明度を少し下げて「残像（香りの余韻）」を長めに設定
   background(255, 245, 250, 20);
 
-  // まだ触っていない時だけガイドを表示
-  if (!hasInteracted) {
-    drawInstruction();
-  }
+  // 中央の光る円を、ゆっくり脈打たせる
+  drawPulseCircle();
 
-  // タップ中、新しい粒子を生成（1フレームに2個＝数が2倍）
+  // タップ中、画面のどこでも香りが広がる
   if (mouseIsPressed || touches.length > 0) {
     hasInteracted = true;
+    lastTouchAt = millis();
     for (let n = 0; n < 2; n++) {
       // 少しだけ位置をずらして、花が広がるように
       let ox = random(-12, 12);
@@ -40,6 +41,16 @@ function draw() {
       particles.splice(i, 1);
     }
   }
+
+  // まだ触っていない時だけガイドを表示
+  if (!hasInteracted) {
+    drawInstruction();
+  }
+
+  // 6秒触れなければ、薄く案内を出す
+  if (millis() - lastTouchAt >= 6000) {
+    drawAnywhereHint();
+  }
 }
 
 // ガイド文字（最前面）
@@ -52,7 +63,7 @@ function drawInstruction() {
   let isPhone = min(windowWidth, windowHeight) < 600;
 
   if (isPhone) {
-    // スマホ：今の2.5倍（120）を目標に、画面内に収まる大きさにする
+    // スマホ：画面に収まる大きさを求め、その半分で描く
     const message = "Gently tap to release the fragrance...";
     let boxW = width * 0.92;
     let boxH = height * 0.8;
@@ -67,6 +78,8 @@ function drawInstruction() {
       size -= 1;
     }
 
+    // 今のスマホ表示の半分の大きさにする
+    size *= 0.5;
     textSize(size);
     textLeading(size * 1.15);
     text(message, (width - boxW) / 2, (height - boxH) / 2, boxW, boxH);
@@ -103,6 +116,37 @@ function instructionFits(message, boxW, boxH) {
   }
 
   return lines * (textAscent() + textDescent()) <= boxH;
+}
+
+function drawPulseCircle() {
+  push();
+  noStroke();
+  let pulse = 1 + 0.1 * sin(frameCount * 0.025);
+  let base = min(width, height) * 0.16;
+
+  // 外側の光
+  for (let i = 5; i >= 1; i--) {
+    fill(255, 186, 214, 10 + i * 6);
+    ellipse(width / 2, height / 2, base * pulse * (1 + i * 0.22));
+  }
+
+  // 中央の円
+  fill(255, 214, 230, 120);
+  ellipse(width / 2, height / 2, base * pulse);
+  fill(255, 245, 250, 150);
+  ellipse(width / 2, height / 2, base * pulse * 0.55);
+  pop();
+}
+
+function drawAnywhereHint() {
+  push();
+  textFont("sans-serif");
+  textAlign(CENTER, CENTER);
+  let isPhone = min(windowWidth, windowHeight) < 600;
+  textSize(isPhone ? 18 : 14);
+  fill(150, 100, 120, 90);
+  text("anywhere is fine", width / 2, height * 0.82);
+  pop();
 }
 
 class FlowerParticle {
