@@ -2,6 +2,13 @@ let particles = [];
 let hasInteracted = false;
 let instructionAlpha = 200;
 let screenOpenedAt = 0;
+let pointerWasDown = false;
+let firstTapAt = 0;
+let goldSpecks = [];
+let goldAlpha = 0;
+let goldSpread = 0;
+let goldFading = false;
+let goldDismissed = false;
 
 // 背景のパステル色。10秒ごとに次へ進み、最後は桜のピンクへ戻る
 const SEASON_BG = [
@@ -57,13 +64,26 @@ function draw() {
   drawPulseCircle();
 
   // タップ中、画面のどこでも香りが広がる
-  if (mouseIsPressed || touches.length > 0) {
+  let pointerDown = mouseIsPressed || touches.length > 0;
+  let pointerStarted = pointerDown && !pointerWasDown;
+  pointerWasDown = pointerDown;
+
+  if (pointerDown) {
     hasInteracted = true;
     for (let n = 0; n < 2; n++) {
       // 少しだけ位置をずらして、花が広がるように
       let ox = random(-12, 12);
       let oy = random(-12, 12);
       particles.push(new FlowerParticle(mouseX + ox, mouseY + oy));
+    }
+  }
+
+  if (pointerStarted) {
+    if (firstTapAt === 0) {
+      firstTapAt = millis();
+    } else if (!goldDismissed && goldAlpha > 0) {
+      // 金粉が出たあとの次タップで、グラデーションで消す
+      goldFading = true;
     }
   }
 
@@ -85,6 +105,71 @@ function draw() {
   if (millis() - screenOpenedAt >= 8000) {
     drawAnywhereHint();
   }
+
+  updateGoldDust();
+  drawGoldDust();
+}
+
+function updateGoldDust() {
+  if (firstTapAt === 0 || goldDismissed) {
+    return;
+  }
+
+  if (!goldFading && millis() - firstTapAt >= 4000) {
+    ensureGoldSpecks();
+    goldAlpha = min(1, goldAlpha + 0.02);
+    goldSpread = min(1, goldSpread + 0.012);
+  }
+
+  if (goldFading) {
+    goldAlpha = max(0, goldAlpha - 0.025);
+    if (goldAlpha === 0) {
+      goldDismissed = true;
+      goldFading = false;
+    }
+  }
+}
+
+function ensureGoldSpecks() {
+  if (goldSpecks.length > 0) {
+    return;
+  }
+
+  let count = floor((width * height) / 4200);
+  count = constrain(count, 80, 180);
+  for (let i = 0; i < count; i++) {
+    let nx = random();
+    let ny = random();
+    goldSpecks.push({
+      nx: nx,
+      ny: ny,
+      size: random(1.1, 3.4),
+      phase: random(TWO_PI),
+      dist: dist(nx, ny, 0.5, 0.5) / 0.72,
+    });
+  }
+}
+
+function drawGoldDust() {
+  if (goldAlpha <= 0 || goldSpecks.length === 0) {
+    return;
+  }
+
+  push();
+  noStroke();
+  for (let speck of goldSpecks) {
+    let reveal = constrain((goldSpread - speck.dist + 0.18) / 0.18, 0, 1);
+    if (reveal <= 0) {
+      continue;
+    }
+    let twinkle = 0.55 + 0.45 * sin(frameCount * 0.05 + speck.phase);
+    let alpha = 70 * goldAlpha * reveal * twinkle;
+    fill(232, 196, 92, alpha);
+    ellipse(speck.nx * width, speck.ny * height, speck.size);
+    fill(255, 236, 170, alpha * 0.55);
+    ellipse(speck.nx * width, speck.ny * height, speck.size * 0.45);
+  }
+  pop();
 }
 
 // ガイド文字（最前面）
