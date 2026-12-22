@@ -9,24 +9,25 @@ let goldAlpha = 0;
 let goldSpread = 0;
 let goldFading = false;
 let goldDismissed = false;
-let tulipSceneTapAt = 0;
 let seasonStartedAt = 0;
 let nightStartedAt = 0;
 let nightPetals = [];
 let nightReturning = false;
+let nightFirstTapAt = 0;
+let nightReturnStartedAt = 0;
 
-const NIGHT_DELAY_MS = 10000;
 const NIGHT_FADE_MS = 2500;
-const NIGHT_HOLD_MS = 10000;
+const NIGHT_RETURN_WAIT_MS = 12000;
 const DEEP_ULTRAMARINE = [12, 24, 88];
 const INITIAL_PINK = [255, 228, 236];
 
-// 背景のパステル色。10秒ごとに次へ進み、最後は桜のピンクへ戻る
+// 背景のパステル色。ピンク→若草色→オレンジ→ピンクのあと、青い画面で止まる
 const SEASON_BG = [
   [255, 228, 236], // 淡いピンク（桜）
   [226, 240, 214], // 淡い若草色（クリスマスローズ）
   [255, 230, 206], // 淡いオレンジ（チューリップ）
 ];
+const SEASON_ORDER = [0, 1, 2, 0];
 const SEASON_MS = 10000;
 const TRANSITION_MS = 3000;
 
@@ -38,73 +39,86 @@ function setup() {
   seasonStartedAt = millis();
 }
 
+function seasonElapsed() {
+  return millis() - seasonStartedAt;
+}
+
+function blueTransitionStart() {
+  return SEASON_MS * SEASON_ORDER.length - TRANSITION_MS;
+}
+
 function getSeasonState() {
-  let cycle = SEASON_MS * SEASON_BG.length;
-  let t = (millis() - seasonStartedAt) % cycle;
-  let from = floor(t / SEASON_MS);
+  let t = seasonElapsed();
+  let last = SEASON_ORDER.length - 1;
+
+  if (t >= SEASON_MS * SEASON_ORDER.length) {
+    return { from: 0, to: 0, amt: 0 };
+  }
+
+  let phase = floor(t / SEASON_MS);
   let phaseT = t % SEASON_MS;
   let hold = SEASON_MS - TRANSITION_MS;
+  let from = SEASON_ORDER[phase];
 
-  if (phaseT < hold) {
+  if (phaseT < hold || phase === last) {
     return { from: from, to: from, amt: 0 };
   }
 
   return {
     from: from,
-    to: (from + 1) % SEASON_BG.length,
+    to: SEASON_ORDER[phase + 1],
     amt: (phaseT - hold) / TRANSITION_MS,
   };
 }
 
 function currentBgColor() {
-  if (nightStartedAt > 0) {
-    let deep = color(DEEP_ULTRAMARINE[0], DEEP_ULTRAMARINE[1], DEEP_ULTRAMARINE[2]);
-    let pink = color(INITIAL_PINK[0], INITIAL_PINK[1], INITIAL_PINK[2]);
-    let elapsed = millis() - nightStartedAt;
+  let deep = color(DEEP_ULTRAMARINE[0], DEEP_ULTRAMARINE[1], DEEP_ULTRAMARINE[2]);
+  let pink = color(INITIAL_PINK[0], INITIAL_PINK[1], INITIAL_PINK[2]);
 
-    if (nightReturning) {
-      let fadeOut = constrain((elapsed - NIGHT_FADE_MS - NIGHT_HOLD_MS) / NIGHT_FADE_MS, 0, 1);
-      return lerpColor(deep, pink, fadeOut);
-    }
-
-    let fadeIn = constrain(elapsed / NIGHT_FADE_MS, 0, 1);
-    let season = seasonBgColor();
-    return lerpColor(season, deep, fadeIn);
+  if (nightReturning) {
+    let fadeOut = constrain((millis() - nightReturnStartedAt) / NIGHT_FADE_MS, 0, 1);
+    return lerpColor(deep, pink, fadeOut);
   }
 
   return seasonBgColor();
 }
 
 function seasonBgColor() {
+  let t = seasonElapsed();
+  let pink = color(SEASON_BG[0][0], SEASON_BG[0][1], SEASON_BG[0][2]);
+  let deep = color(DEEP_ULTRAMARINE[0], DEEP_ULTRAMARINE[1], DEEP_ULTRAMARINE[2]);
+
+  if (t >= SEASON_MS * SEASON_ORDER.length) {
+    return deep;
+  }
+
+  if (t >= blueTransitionStart()) {
+    let amt = (t - blueTransitionStart()) / TRANSITION_MS;
+    return lerpColor(pink, deep, amt);
+  }
+
   let season = getSeasonState();
   let from = color(SEASON_BG[season.from][0], SEASON_BG[season.from][1], SEASON_BG[season.from][2]);
   let to = color(SEASON_BG[season.to][0], SEASON_BG[season.to][1], SEASON_BG[season.to][2]);
   return lerpColor(from, to, season.amt);
 }
 
-function nightProgress() {
-  if (tulipSceneTapAt === 0) {
-    return -1;
+function blueFadeAmount() {
+  if (nightReturning) {
+    return 1 - constrain((millis() - nightReturnStartedAt) / NIGHT_FADE_MS, 0, 1);
   }
-  let elapsed = millis() - tulipSceneTapAt - NIGHT_DELAY_MS;
-  if (elapsed < 0) {
-    return -1;
+  if (seasonElapsed() < blueTransitionStart()) {
+    return 0;
   }
-  return constrain(elapsed / NIGHT_FADE_MS, 0, 1);
+  return constrain((seasonElapsed() - blueTransitionStart()) / TRANSITION_MS, 0, 1);
 }
 
 function isNightScene() {
-  return nightStartedAt > 0;
-}
-
-function isTulipScene() {
-  let season = getSeasonState();
-  let dominant = season.amt < 0.5 ? season.from : season.to;
-  return dominant === 2;
+  return nightStartedAt > 0 && !nightReturning;
 }
 
 function updateNightScene() {
-  if (nightStartedAt === 0 && nightProgress() >= 0) {
+  if (nightStartedAt === 0 && seasonElapsed() >= blueTransitionStart()) {
     nightStartedAt = millis();
   }
 
@@ -112,12 +126,12 @@ function updateNightScene() {
     return;
   }
 
-  let elapsed = millis() - nightStartedAt;
-  if (!nightReturning && elapsed >= NIGHT_FADE_MS + NIGHT_HOLD_MS) {
+  if (!nightReturning && nightFirstTapAt > 0 && millis() - nightFirstTapAt >= NIGHT_RETURN_WAIT_MS) {
     nightReturning = true;
+    nightReturnStartedAt = millis();
   }
 
-  if (nightReturning && elapsed >= NIGHT_FADE_MS + NIGHT_HOLD_MS + NIGHT_FADE_MS) {
+  if (nightReturning && millis() - nightReturnStartedAt >= NIGHT_FADE_MS) {
     resetToInitialScreen();
   }
 }
@@ -135,9 +149,10 @@ function resetToInitialScreen() {
   goldSpread = 0;
   goldFading = false;
   goldDismissed = false;
-  tulipSceneTapAt = 0;
   nightStartedAt = 0;
   nightReturning = false;
+  nightFirstTapAt = 0;
+  nightReturnStartedAt = 0;
 }
 
 function scatterNightPetals() {
@@ -155,11 +170,17 @@ function draw() {
   updateNightScene();
 
   let bg = currentBgColor();
-  let bgAlpha = isNightScene() ? 110 : 20;
+  let bgAlpha = nightStartedAt > 0 ? 110 : 20;
   background(red(bg), green(bg), blue(bg), bgAlpha);
 
-  // 中央の光る円を、ゆっくり脈打たせる
-  drawPulseCircle();
+  // 青い画面以外では、中央の光る円をゆっくり脈打たせる
+  if (blueFadeAmount() < 1) {
+    drawPulseCircle();
+  }
+
+  if (blueFadeAmount() > 0) {
+    drawBlueLips();
+  }
 
   // タップ中、画面のどこでも香りが広がる
   let pointerDown = mouseIsPressed || touches.length > 0;
@@ -168,7 +189,7 @@ function draw() {
 
   if (pointerDown) {
     hasInteracted = true;
-    if (!isNightScene()) {
+    if (!isNightScene() && nightStartedAt === 0) {
       for (let n = 0; n < 2; n++) {
         // 少しだけ位置をずらして、花が広がるように
         let ox = random(-12, 12);
@@ -186,11 +207,10 @@ function draw() {
       goldFading = true;
     }
 
-    if (tulipSceneTapAt === 0 && isTulipScene()) {
-      tulipSceneTapAt = millis();
-    }
-
-    if (isNightScene() && !nightReturning) {
+    if (isNightScene()) {
+      if (nightFirstTapAt === 0) {
+        nightFirstTapAt = millis();
+      }
       scatterNightPetals();
     }
   }
@@ -212,8 +232,8 @@ function draw() {
     }
   }
 
-  // まだ触っていない時だけガイドを表示
-  if (!hasInteracted) {
+  // まだ触っていない時だけガイドを表示。青い画面では唇の花びらを優先する
+  if (!hasInteracted && blueFadeAmount() === 0) {
     drawInstruction();
     drawSakuraLips();
   }
@@ -399,18 +419,105 @@ function drawPulseCircle() {
   let base = min(width, height) * 0.16;
   let bg = currentBgColor();
   let glow = lerpColor(bg, color(255), 0.25);
+  let fade = 1 - blueFadeAmount();
 
   // 外側の光
   for (let i = 5; i >= 1; i--) {
-    fill(red(glow), green(glow), blue(glow), 10 + i * 6);
+    fill(red(glow), green(glow), blue(glow), (10 + i * 6) * fade);
     ellipse(width / 2, height / 2, base * pulse * (1 + i * 0.22));
   }
 
   // 中央の円
-  fill(red(glow), green(glow), blue(glow), 120);
+  fill(red(glow), green(glow), blue(glow), 120 * fade);
   ellipse(width / 2, height / 2, base * pulse);
-  fill(255, 250, 248, 150);
+  fill(255, 250, 248, 150 * fade);
   ellipse(width / 2, height / 2, base * pulse * 0.55);
+  pop();
+}
+
+function drawBlueLips() {
+  push();
+  noStroke();
+  translate(width / 2, height / 2);
+  let fade = blueFadeAmount();
+  let blink = 0.58 + 0.42 * (0.5 + 0.5 * sin(frameCount * 0.028));
+  let s = min(width, height) * 0.2;
+  let petals = blueLipPetals(s);
+
+  for (let i = 0; i < petals.length; i++) {
+    let petal = petals[i];
+    drawBlueLipPetal(petal.x, petal.y, petal.angle, petal.w, petal.h, petal.tone, fade * blink);
+  }
+  pop();
+}
+
+function blueLipPetals(s) {
+  let petals = [];
+  let upper = [
+    [-0.82, 0.02, -1.05],
+    [-0.62, -0.22, -0.72],
+    [-0.4, -0.4, -0.38],
+    [-0.18, -0.3, -0.12],
+    [0.18, -0.3, 0.12],
+    [0.4, -0.4, 0.38],
+    [0.62, -0.22, 0.72],
+    [0.82, 0.02, 1.05],
+    [-0.5, -0.08, -0.5],
+    [-0.26, -0.16, -0.2],
+    [0.26, -0.16, 0.2],
+    [0.5, -0.08, 0.5],
+  ];
+  let lower = [
+    [-0.78, 0.16, PI - 0.85],
+    [-0.56, 0.36, PI - 0.5],
+    [-0.3, 0.5, PI - 0.22],
+    [0, 0.56, PI],
+    [0.3, 0.5, PI + 0.22],
+    [0.56, 0.36, PI + 0.5],
+    [0.78, 0.16, PI + 0.85],
+    [-0.42, 0.22, PI - 0.35],
+    [-0.16, 0.3, PI - 0.1],
+    [0.16, 0.3, PI + 0.1],
+    [0.42, 0.22, PI + 0.35],
+    [0, 0.34, PI],
+  ];
+
+  for (let i = 0; i < upper.length; i++) {
+    petals.push({
+      x: upper[i][0] * s,
+      y: upper[i][1] * s,
+      angle: upper[i][2],
+      w: s * 0.34,
+      h: s * 0.4,
+      tone: i % 2,
+    });
+  }
+  for (let i = 0; i < lower.length; i++) {
+    petals.push({
+      x: lower[i][0] * s,
+      y: lower[i][1] * s,
+      angle: lower[i][2],
+      w: s * 0.36,
+      h: s * 0.42,
+      tone: (i + 1) % 2,
+    });
+  }
+  return petals;
+}
+
+function drawBlueLipPetal(x, y, angle, w, h, tone, alpha) {
+  let petal = tone === 0 ? color(168, 206, 245) : color(126, 176, 232);
+  push();
+  translate(x, y);
+  rotate(angle);
+  fill(red(petal), green(petal), blue(petal), 70 * alpha);
+  ellipse(0, 0, w * 1.25, h * 1.15);
+  fill(red(petal), green(petal), blue(petal), 210 * alpha);
+  beginShape();
+  vertex(0, h * 0.42);
+  bezierVertex(-w * 0.52, h * 0.16, -w * 0.46, -h * 0.3, 0, -h * 0.48);
+  bezierVertex(w * 0.46, -h * 0.3, w * 0.52, h * 0.16, 0, h * 0.42);
+  endShape(CLOSE);
   pop();
 }
 
@@ -639,7 +746,7 @@ class NightPetal {
     this.x = width / 2;
     this.y = height / 2;
     this.vx = cos(angle) * speed;
-    this.vy = sin(angle) * speed - random(0.8, 1.8);
+    this.vy = (sin(angle) * speed - random(0.8, 1.8)) / 3;
     this.alpha = 235;
     this.size = random(16, 28);
     this.rot = random(TWO_PI);
@@ -655,12 +762,12 @@ class NightPetal {
   }
 
   update() {
-    this.vy += 0.035;
+    this.vy += 0.035 / 3;
     this.vx *= 0.985;
     this.x += this.vx;
     this.y += this.vy;
     this.rot += this.spin;
-    this.alpha -= 0.7;
+    this.alpha -= 0.7 / 3;
   }
 
   show() {
