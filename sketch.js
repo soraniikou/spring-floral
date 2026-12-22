@@ -9,6 +9,13 @@ let goldAlpha = 0;
 let goldSpread = 0;
 let goldFading = false;
 let goldDismissed = false;
+let tulipSceneTapAt = 0;
+
+const NIGHT_DELAY_MS = 10000;
+const NIGHT_GRADIENT_MS = 10000;
+const LIGHT_BLUE = [176, 220, 242];
+const MID_BLUE = [78, 138, 204];
+const DEEP_NAVY = [16, 28, 72];
 
 // 背景のパステル色。10秒ごとに次へ進み、最後は桜のピンクへ戻る
 const SEASON_BG = [
@@ -45,10 +52,42 @@ function getSeasonState() {
 }
 
 function currentBgColor() {
+  let night = nightProgress();
+  if (night >= 0) {
+    let light = color(LIGHT_BLUE[0], LIGHT_BLUE[1], LIGHT_BLUE[2]);
+    let mid = color(MID_BLUE[0], MID_BLUE[1], MID_BLUE[2]);
+    let deep = color(DEEP_NAVY[0], DEEP_NAVY[1], DEEP_NAVY[2]);
+    if (night < 0.5) {
+      return lerpColor(light, mid, night / 0.5);
+    }
+    return lerpColor(mid, deep, (night - 0.5) / 0.5);
+  }
+
   let season = getSeasonState();
   let from = color(SEASON_BG[season.from][0], SEASON_BG[season.from][1], SEASON_BG[season.from][2]);
   let to = color(SEASON_BG[season.to][0], SEASON_BG[season.to][1], SEASON_BG[season.to][2]);
   return lerpColor(from, to, season.amt);
+}
+
+function nightProgress() {
+  if (tulipSceneTapAt === 0) {
+    return -1;
+  }
+  let elapsed = millis() - tulipSceneTapAt - NIGHT_DELAY_MS;
+  if (elapsed < 0) {
+    return -1;
+  }
+  return constrain(elapsed / NIGHT_GRADIENT_MS, 0, 1);
+}
+
+function isNightScene() {
+  return nightProgress() >= 0;
+}
+
+function isTulipScene() {
+  let season = getSeasonState();
+  let dominant = season.amt < 0.5 ? season.from : season.to;
+  return dominant === 2;
 }
 
 function windowResized() {
@@ -58,7 +97,8 @@ function windowResized() {
 function draw() {
   // 背景の透明度を少し下げて「残像（香りの余韻）」を長めに設定
   let bg = currentBgColor();
-  background(red(bg), green(bg), blue(bg), 20);
+  let bgAlpha = isNightScene() ? 28 : 20;
+  background(red(bg), green(bg), blue(bg), bgAlpha);
 
   // 中央の光る円を、ゆっくり脈打たせる
   drawPulseCircle();
@@ -85,6 +125,10 @@ function draw() {
       // 金粉が出たあとの次タップで、グラデーションで消す
       goldFading = true;
     }
+
+    if (tulipSceneTapAt === 0 && isTulipScene()) {
+      tulipSceneTapAt = millis();
+    }
   }
 
   // 粒子の更新と描画
@@ -99,6 +143,7 @@ function draw() {
   // まだ触っていない時だけガイドを表示
   if (!hasInteracted) {
     drawInstruction();
+    drawSakuraLips();
   }
 
   // 画面が開いてから8秒後に、薄く案内を出す
@@ -237,6 +282,44 @@ function instructionFits(message, boxW, boxH) {
   return lines * (textAscent() + textDescent()) <= boxH;
 }
 
+function drawSakuraLips() {
+  push();
+  noStroke();
+  translate(width / 2, height / 2 - min(width, height) * 0.12);
+  let pulse = 1 + 0.08 * sin(frameCount * 0.028);
+  scale(pulse);
+
+  let s = min(width, height) * 0.09;
+  let petal = color(242, 150, 176, 210);
+  let petalSoft = color(255, 196, 212, 150);
+
+  // 上唇：先端が少し割れた桜の花びらを左右に
+  drawSakuraLipPetal(-s * 0.28, -s * 0.08, -0.42, s * 0.72, s * 0.9, petalSoft);
+  drawSakuraLipPetal(s * 0.28, -s * 0.08, 0.42, s * 0.72, s * 0.9, petalSoft);
+  drawSakuraLipPetal(-s * 0.26, -s * 0.06, -0.38, s * 0.62, s * 0.78, petal);
+  drawSakuraLipPetal(s * 0.26, -s * 0.06, 0.38, s * 0.62, s * 0.78, petal);
+
+  // 下唇：ふっくらした花びら
+  drawSakuraLipPetal(0, s * 0.28, PI, s * 0.95, s * 0.72, petalSoft);
+  drawSakuraLipPetal(0, s * 0.26, PI, s * 0.82, s * 0.6, petal);
+  pop();
+}
+
+function drawSakuraLipPetal(x, y, angle, w, h, petalColor) {
+  push();
+  translate(x, y);
+  rotate(angle);
+  fill(red(petalColor), green(petalColor), blue(petalColor), alpha(petalColor));
+  beginShape();
+  vertex(0, h * 0.42);
+  bezierVertex(-w * 0.55, h * 0.18, -w * 0.5, -h * 0.28, -w * 0.16, -h * 0.46);
+  bezierVertex(-w * 0.06, -h * 0.34, 0, -h * 0.3, 0, -h * 0.3);
+  bezierVertex(0, -h * 0.3, w * 0.06, -h * 0.34, w * 0.16, -h * 0.46);
+  bezierVertex(w * 0.5, -h * 0.28, w * 0.55, h * 0.18, 0, h * 0.42);
+  endShape(CLOSE);
+  pop();
+}
+
 function drawPulseCircle() {
   push();
   noStroke();
@@ -325,11 +408,17 @@ class FlowerParticle {
   }
 
   show() {
-    let flower = this.currentFlowerColor();
-    let season = getSeasonState();
     push();
     translate(this.x, this.y);
 
+    if (isNightScene()) {
+      this.drawLipSemicircle(this.alpha);
+      pop();
+      return;
+    }
+
+    let flower = this.currentFlowerColor();
+    let season = getSeasonState();
     if (season.amt === 0 || season.from === season.to) {
       this.drawSeasonFlower(season.from, flower, this.alpha);
     } else {
@@ -338,6 +427,21 @@ class FlowerParticle {
       this.drawSeasonFlower(season.to, this.seasonColor(season.to), this.alpha * season.amt);
     }
     pop();
+  }
+
+  drawLipSemicircle(alpha) {
+    rotate(frameCount * this.rotationSpeed);
+    let s = this.size;
+    let lip = this.tint < 0.5 ? color(255, 176, 196) : color(255, 206, 216);
+
+    fill(red(lip), green(lip), blue(lip), alpha * 0.28);
+    arc(0, 0, s * 1.25, s * 1.25, PI, TWO_PI, PIE);
+
+    fill(red(lip), green(lip), blue(lip), alpha * 0.82);
+    arc(0, 0, s, s, PI, TWO_PI, PIE);
+
+    fill(255, 226, 232, alpha * 0.45);
+    arc(0, -s * 0.04, s * 0.42, s * 0.42, PI, TWO_PI, PIE);
   }
 
   drawSeasonFlower(seasonIndex, flowerColor, alpha) {
