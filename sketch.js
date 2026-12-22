@@ -334,8 +334,8 @@ function drawInstruction() {
       size -= 1;
     }
 
-    // 今のスマホ表示の0.7倍の大きさにする
-    size *= 0.5 * 0.7;
+    // スマホの初期テキストは、今の0.8倍の大きさにする
+    size *= 0.5 * 0.7 * 0.8;
     textSize(size);
     textLeading(size * 1.15);
     text(message, (width - boxW) / 2, (height - boxH) / 2, boxW, boxH);
@@ -382,8 +382,9 @@ function drawSakuraLips() {
   scale(pulse);
 
   let s = min(width, height) * 0.09;
-  let petal = color(242, 150, 176, 210);
-  let petalSoft = color(255, 196, 212, 150);
+  let petal = color(255, 206, 218, 120);
+  let petalSoft = color(255, 226, 234, 80);
+  drawingContext.filter = "blur(5px)";
 
   // 上唇：先端が少し割れた桜の花びらを左右に
   drawSakuraLipPetal(-s * 0.28, -s * 0.08, -0.42, s * 0.72, s * 0.9, petalSoft);
@@ -394,6 +395,7 @@ function drawSakuraLips() {
   // 下唇：ふっくらした花びら
   drawSakuraLipPetal(0, s * 0.28, PI, s * 0.95, s * 0.72, petalSoft);
   drawSakuraLipPetal(0, s * 0.26, PI, s * 0.82, s * 0.6, petal);
+  drawingContext.filter = "none";
   pop();
 }
 
