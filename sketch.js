@@ -15,6 +15,7 @@ let nightPetals = [];
 let nightReturning = false;
 let nightFirstTapAt = 0;
 let nightReturnStartedAt = 0;
+let nightGlowPulse = 0;
 
 const NIGHT_FADE_MS = 2500;
 const NIGHT_RETURN_WAIT_MS = 12000;
@@ -153,6 +154,7 @@ function resetToInitialScreen() {
   nightReturning = false;
   nightFirstTapAt = 0;
   nightReturnStartedAt = 0;
+  nightGlowPulse = 0;
 }
 
 function scatterNightPetals() {
@@ -212,6 +214,7 @@ function draw() {
         nightFirstTapAt = millis();
       }
       scatterNightPetals();
+      nightGlowPulse = 1;
     }
   }
 
@@ -450,7 +453,26 @@ function drawBlueLips() {
     let petal = petals[i];
     drawBlueLipPetal(petal.x, petal.y, petal.angle, petal.w, petal.h, petal.tone, fade * blink);
   }
+
+  drawBlueLipGlow(s, fade);
   pop();
+}
+
+function drawBlueLipGlow(s, fade) {
+  nightGlowPulse = max(0, nightGlowPulse - 0.008);
+  let swell = 1 + nightGlowPulse * 1.35;
+  let glow = min(width, height) * 0.045 * swell;
+  let cream = color(255, 244, 214);
+  let paleYellow = color(255, 236, 176);
+
+  drawingContext.filter = "blur(6px)";
+  fill(red(paleYellow), green(paleYellow), blue(paleYellow), 38 * fade);
+  ellipse(0, s * 0.04, glow * 2.1, glow * 1.7);
+  fill(red(cream), green(cream), blue(cream), 70 * fade);
+  ellipse(0, s * 0.04, glow * 1.15, glow * 0.95);
+  fill(255, 250, 232, 90 * fade);
+  ellipse(0, s * 0.04, glow * 0.48, glow * 0.4);
+  drawingContext.filter = "none";
 }
 
 function blueLipPetals(s) {
@@ -744,11 +766,13 @@ class FlowerParticle {
 class NightPetal {
   constructor() {
     let angle = random(TWO_PI);
-    let speed = random(2.2, 5.2);
+    let speed = random(0.85, 1.65);
     this.x = width / 2;
     this.y = height / 2;
     this.vx = cos(angle) * speed;
-    this.vy = (sin(angle) * speed - random(0.8, 1.8)) / 3;
+    this.vy = sin(angle) * speed * 0.28;
+    this.sway = random(TWO_PI);
+    this.swaySpeed = random(0.02, 0.04);
     this.alpha = 235;
     this.size = random(16, 28);
     this.rot = random(TWO_PI);
@@ -764,9 +788,10 @@ class NightPetal {
   }
 
   update() {
-    this.vy += 0.035 / 3;
-    this.vx *= 0.985;
-    this.x += this.vx;
+    this.vy += 0.004;
+    this.vx *= 0.994;
+    this.sway += this.swaySpeed;
+    this.x += this.vx + sin(this.sway) * 0.28;
     this.y += this.vy;
     this.rot += this.spin;
     this.alpha -= 0.7 / 3;
