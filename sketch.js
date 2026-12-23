@@ -16,6 +16,7 @@ let nightReturning = false;
 let nightFirstTapAt = 0;
 let nightReturnStartedAt = 0;
 let nightGlowPulse = 0;
+let lakeGold = [];
 
 const NIGHT_FADE_MS = 2500;
 const NIGHT_RETURN_WAIT_MS = 12000;
@@ -155,6 +156,7 @@ function resetToInitialScreen() {
   nightFirstTapAt = 0;
   nightReturnStartedAt = 0;
   nightGlowPulse = 0;
+  lakeGold = [];
 }
 
 function scatterNightPetals() {
@@ -165,6 +167,7 @@ function scatterNightPetals() {
 
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
+  lakeGold = [];
 }
 
 function draw() {
@@ -181,6 +184,7 @@ function draw() {
   }
 
   if (blueFadeAmount() > 0) {
+    drawBlueLake();
     drawBlueLips();
   }
 
@@ -438,6 +442,63 @@ function drawPulseCircle() {
   fill(255, 250, 248, 150 * fade);
   ellipse(width / 2, height / 2, base * pulse * 0.55);
   pop();
+}
+
+function drawBlueLake() {
+  let fade = blueFadeAmount();
+  let s = min(width, height) * 0.2;
+  let lakeTop = height / 2 + s * 0.78;
+  let waveColors = [
+    [168, 206, 232],
+    [186, 220, 236],
+    [150, 196, 226],
+    [204, 228, 240],
+  ];
+
+  push();
+  noStroke();
+  drawingContext.filter = "blur(10px)";
+  for (let band = 0; band < waveColors.length; band++) {
+    let tone = waveColors[band];
+    let yBase = lakeTop + band * (height - lakeTop) * 0.18;
+    fill(tone[0], tone[1], tone[2], (28 + band * 6) * fade);
+    beginShape();
+    vertex(0, height);
+    for (let x = 0; x <= width + 12; x += 14) {
+      let wave = sin(x * 0.011 + frameCount * 0.012 + band * 0.9) * (7 + band * 2.2);
+      wave += sin(x * 0.023 - frameCount * 0.008 + band) * 3.5;
+      vertex(x, yBase + wave);
+    }
+    vertex(width, height);
+    endShape(CLOSE);
+  }
+  drawingContext.filter = "none";
+
+  ensureLakeGold(lakeTop);
+  for (let speck of lakeGold) {
+    let twinkle = 0.45 + 0.55 * (0.5 + 0.5 * sin(frameCount * 0.04 + speck.phase));
+    fill(232, 190, 84, 150 * fade * twinkle);
+    ellipse(speck.x, speck.y, speck.size * 1.8);
+    fill(255, 230, 150, 210 * fade * twinkle);
+    ellipse(speck.x, speck.y, speck.size);
+  }
+  pop();
+}
+
+function ensureLakeGold(lakeTop) {
+  if (lakeGold.length > 0) {
+    return;
+  }
+
+  let count = constrain(floor(width / 9), 28, 56);
+  for (let i = 0; i < count; i++) {
+    lakeGold.push({
+      x: random(width * 0.06, width * 0.94),
+      y: random(lakeTop + 10, height * 0.94),
+      size: random(1.6, 3.4),
+      phase: random(TWO_PI),
+    });
+  }
 }
 
 function drawBlueLips() {
