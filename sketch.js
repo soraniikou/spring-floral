@@ -612,7 +612,11 @@ function drawAnywhereHint() {
   textAlign(CENTER, CENTER);
   let isPhone = min(windowWidth, windowHeight) < 600;
   textSize(isPhone ? 18 : 14);
-  fill(150, 100, 120, 90);
+  if (blueFadeAmount() > 0) {
+    fill(36, 52, 108, 210);
+  } else {
+    fill(150, 100, 120, 90);
+  }
   text("anywhere is fine", width / 2, height * 0.82);
   pop();
 }
